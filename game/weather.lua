@@ -17,13 +17,22 @@ local LOUD = {thunder=true, storm=true} -- never one straight after the other
 local HARSH = {thunder=true, storm=true, snow=true}
 W.DRAIN = 5 -- seconds out in it for each point of stamina lost
 W.cold = 0
+W.LAG = {4, 12} -- seconds out in it before the cold is felt, picked anew each time
+W.notice = 0
 
 -- is it bad enough to seek shelter?
 function W.harsh() return HARSH[W.kind] == true and W.level > 0 end
 
+-- has the cold got to you yet?
+function W.felt() return W.harsh() and W.notice <= 0 end
+
 -- time spent under the open sky in harsh weather. returns the stamina it costs
 function W.chill(dt)
   if W.level < 0.5 then return 0 end
+  if W.notice > 0 then
+    W.notice = W.notice - dt
+    return 0
+  end
   W.cold = W.cold + dt
   if W.cold < W.DRAIN then return 0 end
   W.cold = W.cold - W.DRAIN
@@ -79,6 +88,7 @@ function W.set(kind, secs)
   W.strike = math.random(3, 8)
   W.boom = nil
   W.cold = 0
+  W.notice = math.random(W.LAG[1], W.LAG[2])
 end
 
 function W.pick(was)
@@ -227,7 +237,7 @@ end
 function W.cost()
   local n = amount(1) + amount(2) + amount(3)
   local c = W.kind == "snow" and (4*n + 20*amount(3)) or 8*n
-  c = c + 36*splashCount() + (W.wet > 0.05 and 180 or 0) + (W.level > 0 and 140 or 0) + (W.harsh() and 200 or 0)
+  c = c + 36*splashCount() + (W.wet > 0.05 and 180 or 0) + (W.level > 0 and 140 or 0) + (W.felt() and 200 or 0)
   return math.floor(c*0.6)
 end
 
@@ -416,7 +426,7 @@ end
 -- the warning on the top screen: an iron plaque with icicles hanging off it
 local ICE = {{9, 7}, {21, 4}, {34, 10}, {49, 5}, {66, 8}, {86, 4}, {104, 9}, {121, 5}, {139, 11}, {154, 4}, {167, 7}}
 function W.warn()
-  if not W.harsh() then return end
+  if not W.felt() then return end
   local x, y, w, h = 112, 5, 176, 34
   local glow = 0.5 + 0.5*math.sin(W.clock*4)
   g.setColor(0.03, 0.03, 0.04); g.rectangle("fill", x - 2, y - 2, w + 4, h + 4)

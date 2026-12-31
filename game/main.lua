@@ -1474,10 +1474,10 @@ function love.update(dt)
   local resting = state == "title" or state == "pause" or state == "journal"
   if not resting then
     Weather.update(real)
-    if place == "city" and Weather.harsh() then
-      -- out in a storm or the snow: no resting, and it wears you down
-      p.sta = math.max(0, p.sta - Weather.chill(real))
-      regen = 0
+    local exposed = place == "city" and Weather.harsh()
+    if exposed then p.sta = math.max(0, p.sta - Weather.chill(real)) end
+    if exposed and Weather.felt() then
+      regen = 0 -- out in a storm or the snow: once the cold bites there is no resting
     else
       regen = regen + dt
       if regen >= 5 then regen, p.sta = regen - 5, math.min(maxSta(), p.sta + 1) end
