@@ -74,9 +74,9 @@ end
 -- props standing in the city: {kind, x, y, solid radius, label}
 W.props = {
   {"campfire", 432, 742, 9},
-  {"sign", 440, 766, 4, "DWARF SMITHY"},
+  {"smithsign", 440, 766, 4, "DWARF SMITHY"},
   {"anvil", 440, 822, 7},
-  {"sign", 356, 656, 4, "TAVERN"},
+  {"tavernsign", 356, 656, 4, "TAVERN"},
   {"curiosign", 440, 656, 4, "ITEM SHOP"},
   {"lantern", 374, 690, 3}, {"lantern", 426, 700, 3}, {"lantern", 374, 570, 3},
   {"lantern", 426, 440, 3}, {"lantern", 376, 318, 3}, {"lantern", 426, 240, 3},

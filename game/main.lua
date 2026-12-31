@@ -23,6 +23,7 @@ local Mate = require("buddy")
 local Bard = require("bard")
 local Wares = require("wares")
 local Save = require("savefile")
+local Weather = require("weather")
 
 local function weapon(id, name, power, sta, r, gr, b, bow)
   C.items[id] = {name=name, type="weapon", power=power, sta=sta, blade={r, gr, b}, bow=bow}
@@ -84,6 +85,7 @@ local function loadSound()
   end
   if snd.fire then snd.fire:setLooping(true) end
   Voice.load()
+  Weather.load()
 end
 
 -- only the music you can hear is loaded: each streaming song holds its file
@@ -105,7 +107,7 @@ end
 
 local function updateSound(dt)
   local want = "city"
-  if state == "title" or state == "icons" then want = "theme"
+  if state == "title" then want = "theme"
   elseif place == "smithy" then want = "dwarf"
   elseif place == "palace" then want = "palace"
   elseif place == "curios" then want = "wizard"
@@ -127,7 +129,7 @@ local function updateSound(dt)
   end
   -- campfire crackle gets louder as you get close
   local vol = 0
-  if state ~= "title" and state ~= "icons" then
+  if state ~= "title" then
     local fx, fy
     if place == "city" then
       fx, fy = Wd.props[1][2], Wd.props[1][3]
@@ -135,7 +137,7 @@ local function updateSound(dt)
         if (hx-q[1])^2 + (hy-q[2])^2 < (hx-fx)^2 + (hy-fy)^2 then fx, fy = q[1], q[2] end
       end
     elseif place == "tavern" then fx, fy = 9.3*32, 1.6*32 end
-    if fx and state ~= "title" and state ~= "icons" then vol = math.max(0, 1 - math.sqrt((hx-fx)^2 + (hy-fy)^2)/240) end
+    if fx and state ~= "title" then vol = math.max(0, 1 - math.sqrt((hx-fx)^2 + (hy-fy)^2)/240) end
   end
   if snd.fire then
     if vol > 0.02 then
@@ -143,6 +145,8 @@ local function updateSound(dt)
       if not snd.fire:isPlaying() then snd.fire:play() end
     elseif snd.fire:isPlaying() then snd.fire:stop() end
   end
+  -- rain and thunder: full in the street, muffled indoors, silent underground
+  Weather.sound((state == "title" or place == "dungeon") and 0 or place == "city" and 1 or 0.3)
 end
 
 -- PLAYER ----------------------------------------------------------
@@ -1105,7 +1109,7 @@ end
 -- MENUS -----------------------------------------------------------
 local function options()
   local o = {}
-  if state == "title" then o = {"New Game", "Continue", "Icons"}
+  if state == "title" then o = {"New Game", "Continue"}
   elseif state == "pause" then o = {"Resume", "Leave", "Save", "Quests"}
   elseif state == "bard" then o = {"Request a song  1 gold coin", "Hear a story  free", "Leave"}
   elseif state == "songs" or state == "tales" then
@@ -1192,7 +1196,6 @@ end
 
 local function choose()
   if state == "title" then
-    if sel == 3 then state = "icons" return end
     newPlayer()
     pal, crime, arrest, jail, wanted, doorId = nil, nil, nil, nil, nil, nil
     biteIn = 10
@@ -1374,6 +1377,7 @@ end
 -- LOOP ------------------------------------------------------------
 function love.load()
   math.randomseed(os.time())
+  Weather.start()
   newPlayer()
   spawnBeggars()
   loadSound()
@@ -1465,12 +1469,19 @@ function love.update(dt)
   local real = math.min(dt, 0.25) -- true seconds, even if the game is running slow
   dt = math.min(dt, 0.125)        -- so you still walk full speed in a heavy scene
   clock = clock + dt
-  if state == "title" or state == "icons" then A.update(dt) end
+  if state == "title" then A.update(dt) end
   X.update(dt)
-  local resting = state == "title" or state == "icons" or state == "pause" or state == "journal"
+  local resting = state == "title" or state == "pause" or state == "journal"
   if not resting then
-    regen = regen + dt
-    if regen >= 5 then regen, p.sta = regen - 5, math.min(maxSta(), p.sta + 1) end
+    Weather.update(real)
+    if place == "city" and Weather.harsh() then
+      -- out in a storm or the snow: no resting, and it wears you down
+      p.sta = math.max(0, p.sta - Weather.chill(real))
+      regen = 0
+    else
+      regen = regen + dt
+      if regen >= 5 then regen, p.sta = regen - 5, math.min(maxSta(), p.sta + 1) end
+    end
   end
   -- out walking, a message stays a few seconds and then the controls come back
   if state == "walk" and msg ~= "" then
@@ -1574,8 +1585,6 @@ function love.gamepadpressed(_, b)
     elseif b == "y" then bagAct("hold")
     elseif b == "x" then bagAct("drop")
     elseif b == "b" then bagAct("close") end
-  elseif state == "icons" then
-    if b == "b" then state, sel = "title", 1 end
   elseif state == "journal" then
     if b == "a" or b == "b" then state, sel = "pause", 4 end
   else
@@ -1672,6 +1681,12 @@ local function drawWorld()
   local busy = state ~= "walk" and state ~= "caught" -- talk box, bag or menu open
   -- (drunk AND talking is the heaviest moment there is, so trim more then)
   local budget = not busy and 4400 or drunk > 0 and 2000 or 3000
+  local out = place == "city"
+  Weather.busy(busy)
+  if out then budget = budget - Weather.cost() end -- the rain has to be paid for
+  V.snow = out and Weather.snow or 0
+  V.clouds = out and Weather.clouds or nil
+  V.ground = out and Weather.ground or nil
   V.draw(sc, hx, hy, ang + drunk*0.06*math.sin(clock*1.4), list, eye, clock, drunk, budget)
 end
 
@@ -1691,6 +1706,7 @@ local function drawTitle()
   for _, t in ipairs({Wd.props, Wd.people}) do
     for _, o in ipairs(t) do list[#list+1] = {o[2], o[3], o[1]} end
   end
+  V.snow, V.clouds, V.ground = 0, nil, nil -- the title screen has a storm of its own
   V.draw(nil, 400, 510 + 170*math.cos(clock*0.08), -math.pi/2 + 0.1*math.sin(clock*0.13), list, eye, clock)
   A.title()
 end
@@ -1736,7 +1752,6 @@ local function drawTop()
   if state == "title" then return drawTitle() end
   if state == "pause" then return drawControls() end
   if state == "journal" then return Q.book(p, knightTask(), C.items) end
-  if state == "icons" then return A.icons() end
   if state == "battle" or (state == "bag" and back == "battle") then
     B.draw(foe, eye)
     if p.follow then -- your peasant fights beside you, lunging when they strike
@@ -1751,6 +1766,7 @@ local function drawTop()
     return
   end
   drawWorld()
+  if place == "city" then Weather.draw(eye) end
   if state == "chest" then return Chest.scene(D.t, eye, D.found, X.icon) end
   if state == "caught" and crime.t > 0.25 then -- you were seen
     g.setColor(0.08, 0.02, 0.02); g.rectangle("fill", 176, 30, 48, 64)
@@ -1777,6 +1793,7 @@ local function drawTop()
     local _, kind = near()
     if kind == "loot" then Loot.eye(200, 26) end -- is anyone looking?
   end
+  if place == "city" and state ~= "caught" then Weather.warn() end
 end
 
 -- what row i of a shop's list is selling, for its picture
@@ -1965,7 +1982,7 @@ local function drawBottom()
       if o == "Buddy Atk" then text(p.mate.hp < 1 and "DOWN" or "HP "..p.mate.hp.."/"..Mate.HP, x, y + h/2 - 7, w - 8, "right") end
     end
   end
-  if not menu and state ~= "icons" and state ~= "battle" then A.backpack() end
+  if not menu and state ~= "battle" then A.backpack() end
   if HUD[state] then
     for i = 1, 3 do
       local x = 6 + (i-1)*44
@@ -1982,7 +1999,6 @@ local function drawBottom()
   end
   talkBox()
   if state == "walk" then drawWalkInfo()
-  elseif state == "icons" then textBox("B: back", 80, 108, 160, 22)
   elseif state == "chest" then textBox(msg ~= "" and msg or "A: close", 8, 82, 304, 50)
   elseif state == "battle" then
     local lines = {}

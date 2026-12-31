@@ -167,17 +167,35 @@ function S.chest()
   c(181,148,58); R(-11,-12,22,2); R(-8,-18,2,18); R(6,-18,2,18); R(-2,-11,4,5)
   c(240,205,80); O(-4,-13,1.5); O(2,-13,1.5); O(13,-1,1.5); O(-13,-1,1.5); c(184,51,42); O(0,-14,1.5)
 end
-function S.sign()
+-- every shop hangs the same sort of sign: a post and arm, a painted board
+-- with gold edges, and a picture of what is sold inside
+local function shopBoard(r, gr, b)
   c(70,44,24); R(-12,-34,2.5,34); R(-12,-34,24,2)
-  c(120,82,46); R(-8,-29,22,11); c(181,148,58); R(-8,-29,22,1.5); R(-8,-19.5,22,1.5)
-  c(190,196,206); P(-4,-22, 8,-28, 9,-26, -3,-20)
+  c(r,gr,b); R(-8,-30,22,13); c(181,148,58); R(-8,-30,22,1.5); R(-8,-18.5,22,1.5)
 end
-function S.curiosign() -- Morvane's: a violet flask and two stars
-  c(70,44,24); R(-12,-34,2.5,34); R(-12,-34,24,2)
-  c(70,44,110); R(-8,-30,22,13); c(181,148,58); R(-8,-30,22,1.5); R(-8,-18.5,22,1.5)
+local function twinkle() -- the two little stars
+  c(255,226,90); R(-5.5,-26,3,1); R(-4.5,-27,1,3); R(9,-22,3,1); R(10,-23,1,3)
+end
+function S.curiosign() -- Morvane's: a violet flask
+  shopBoard(70,44,110)
   c(200,225,235); R(1.5,-28,3,4); R(-1,-25,8,6)
   c(178,130,226); R(0,-23,6,3)
-  c(255,226,90); R(-5.5,-26,3,1); R(-4.5,-27,1,3); R(9,-22,3,1); R(10,-23,1,3)
+  twinkle()
+end
+function S.smithsign() -- the dwarves': a hammer over an anvil
+  shopBoard(122,40,30)
+  c(150,104,62); R(2.3,-26.8,1.4,3.2)
+  c(216,222,232); R(-0.5,-28.6,7,2.2)
+  c(190,196,206); R(-2,-23.8,10,2); R(8,-23.4,1.6,1.2); R(1,-22,4,1.8); R(-0.8,-20.4,7.6,1.6)
+  twinkle()
+end
+function S.tavernsign() -- the tavern: a foaming mug
+  shopBoard(46,88,44)
+  c(216,222,232); R(5,-25,3,1.2); R(6.8,-25,1.2,4.6); R(5,-21.6,3,1.2)
+  c(226,160,40); R(-1,-26,7,7)
+  c(150,96,24); R(0.6,-25,0.8,5); R(3.4,-25,0.8,5)
+  c(248,242,226); R(-1.8,-27.6,8.6,2.2); O(0,-27.6,1.3); O(2.6,-28,1.6); O(5.2,-27.6,1.2)
+  twinkle()
 end
 -- the street lamp: the lantern hung from an iron post
 function S.lantern(t)
@@ -393,7 +411,7 @@ W.ork = weigh(4, "ork")
 W.bard = weigh(20, "bard", "bard_arm1")
 W.wizard = weigh(40, "wizard", "wizard_arm1")
 for k, n in pairs({anvil=20, bed=28, campfire=200, walllantern=100, thatchbed=56, thatchbed_sleeper=90, candles=56, chest=76, chest_dungeon=72, chest_open=92,
-  counter=36, crate=28, elixirs=104, fireplace=40, forge=36, lantern=112, sign=24, curiosign=40, stairsdown=112, stool=12,
+  counter=36, crate=28, elixirs=104, fireplace=40, forge=36, lantern=112, smithsign=40, tavernsign=40, curiosign=40, stairsdown=112, stool=12,
   table=36, wardrobe=52, barrel=24, straw=32, bucket=16, tree=32, pine=28, rock=24, kingbed=132,
   grandwardrobe=116, stand=16, cauldron=96}) do W[k] = {n, n} end
 for id in pairs(Loot.items) do W["v_"..id] = {96, 96} end

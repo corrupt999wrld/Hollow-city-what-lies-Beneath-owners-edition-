@@ -491,6 +491,7 @@ local function sky(sc, ang, eye, t)
       g.polygon("fill", x-8, y+9, x+30, y+6, x+96, y+9, x+40, y+13)
     end
   end
+  if V.clouds then V.clouds(turn - eye*4, t) end -- the weather's own, behind the peaks
   for i = 0, 11 do -- jagged dead mountains
     local x = (i*180.6 - turn) % 2167 - 150 + eye*4
     if x > -130 and x < 530 then
@@ -607,6 +608,17 @@ local function ghost(eye, t, amount)
   g.setColor = solid
 end
 
+-- where a point on the ground shows on screen, for one eye. nil when it is
+-- behind you or right under your feet. also gives how big one step looks there
+function V.spot(x, y, eye)
+  local rx, ry = x - camX, y - camY
+  local d = rx*camC + ry*camS
+  if d < 8 then return end
+  local l = -rx*camS + ry*camC
+  return 200 + l/d*F + eye*shift(d), 120 + 16*F/d, F/d
+end
+function V.cam() return camX, camY, camC, camS end
+
 -- budget = how much people and props may cost, per eye
 function V.draw(sc, x, y, ang, sprites, eye, t, drunk, budget)
   local c, s = math.cos(ang), math.sin(ang)
@@ -641,7 +653,8 @@ function V.draw(sc, x, y, ang, sprites, eye, t, drunk, budget)
   local pts = {}
   for i = 1, nf do
     local q, m = FL[i], 0
-    g.setColor(q[1], q[2], q[3])
+    local white = (V.snow or 0)*0.6 -- snow lying on the street
+    g.setColor(q[1] + (0.8 - q[1])*white, q[2] + (0.83 - q[2])*white, q[3] + (0.9 - q[3])*white)
     for j = 4, #q, 3 do
       pts[m+1], pts[m+2] = q[j] + eye*q[j+2], q[j+1]
       m = m + 2
@@ -649,6 +662,7 @@ function V.draw(sc, x, y, ang, sprites, eye, t, drunk, budget)
     for j = #pts, m + 1, -1 do pts[j] = nil end
     g.polygon("fill", unpack(pts))
   end
+  if V.ground and not sc then V.ground(eye) end
   paint(eye, t, true)
   if drunk and drunk > 0 then ghost(eye, t, drunk) end
 end

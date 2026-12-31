@@ -7,6 +7,11 @@ A first-person dark fantasy RPG for the original Nintendo 3DS. Walk the city, ta
 
 Owner's Edition extras: new ATK and stamina elixirs, a new drinking animation, lamps on buildings and indoors, and peasant camps with campfires and thatch beds.
 
+## Weather
+Clear nights, rain, thunder, storms and snow come and go at random, each for a random time. Storms never last more than five minutes.
+
+In thunder, storms and snow you get cold: the screen warns you, and your stamina drains until you get indoors or down into a dungeon. Plain rain is harmless.
+
 ## Where the files go (must read)
 Copy the four files in `3ds-files` to this folder on your SD card:
 

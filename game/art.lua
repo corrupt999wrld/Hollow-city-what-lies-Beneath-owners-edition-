@@ -1,6 +1,5 @@
 local g = love.graphics
 local Flasks = require("flasks")
-local Fire = require("fire")
 local A = {}
 local function hex(h)
   local function q(i) return tonumber(h:sub(i,i+1),16)/255 end
@@ -43,22 +42,6 @@ end
 -- ELIXIRS: level 1-10 (flasks.lua)
 local function flask(kind, n, x, y, s)
   g.push(); g.translate(x, y); g.scale(s, s); Flasks.draw(kind, n, 1, false, A.t); g.pop()
-end
-
-function A.icons()
-  rect("15121A", 0, 0, 400, 240)
-  hex("FFFFFF"); g.print("ATK elixirs", 6, 2); g.print("Stamina elixirs", 6, 80)
-  for i = 1, 10 do
-    local x = i*40 - 20
-    flask("atk", i, x, 45, 1)
-    flask("sta", i, x, 117, 0.85)
-    hex("FFFFFF"); g.printf("+"..i, x-20, 64, 40, "center"); g.printf("+"..i, x-20, 137, 40, "center")
-  end
-  Fire.lantern(120, 192, 1.05, A.t, 1)
-  g.push(); g.translate(280, 214); g.scale(1.8, 1.8); Fire.campfire(A.t); g.pop()
-  hex("FFFFFF")
-  g.printf("Lantern", 80, 225, 80, "center")
-  g.printf("Campfire", 240, 225, 80, "center")
 end
 
 function A.icon(it, x, y) -- potions and elixirs in the bag
@@ -109,7 +92,11 @@ function A.bars(hp, max, st, full)
   circ("B8332A", 20, 200, 6); circ("B8332A", 30, 200, 6); poly("B8332A", 14, 203, 36, 203, 25, 216)
   rect("000000", 44, 191, 150, 13); rect("8A0707", 45, 192, 148*math.max(0, hp)/max, 11)
   rect("000000", 44, 212, 150, 11); rect("FFE11A", 45, 213, 148*math.min(1, st/full), 9)
-  hex("000000"); g.print(math.floor(st).."/"..full, 100, 210)
+  local n = math.floor(st).."/"..full
+  if st < full*0.6 then -- the number sits on the empty part of the bar: light on dark
+    hex("000000"); g.print(n, 101, 211)
+    hex("FFFFFF"); g.print(n, 100, 210)
+  else hex("000000"); g.print(n, 100, 210) end
   hex("FFFFFF"); g.print(math.floor(hp).."/"..max, 100, 191)
 end
 return A
