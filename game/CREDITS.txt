@@ -1,0 +1,20 @@
+THE HOLLOW CITY: WHAT LIES BENEATH
+
+Created and directed by
+  Corrupt999wrld
+  Game idea, world, characters, quests, written lines and design references.
+
+Made with
+  Claude Sonnet 5.6 (claude-sonnet-5-6), an AI model by Anthropic
+  Code, pixel art, music, sound effects, and the lines Corrupt999wrld
+  asked it to write.
+
+Runs on (not included in these game files)
+  LOVE Potion - MIT license
+    Copyright (c) 2018 - Present Serena S. Postelnek and Logan Hickok-Dickson
+    Copyright (c) 2015 (original software) Ruairidh Carmichael
+    https://github.com/lovebrew/LovePotion
+  LOVE - zlib license
+    Copyright (c) 2006-2023 LOVE Development Team
+    https://love2d.org
+  The LICENSE.md that comes with LOVE Potion lists everything else it uses.

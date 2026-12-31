@@ -1,0 +1,11 @@
+THE HOLLOW CITY: WHAT LIES BENEATH
+Copyright (c) 2026 Corrupt999wrld. All rights reserved.
+
+This is a private homebrew game. Nobody may copy, share, sell, upload or
+change the game or any part of it (code, story, written lines, art, music
+or sounds) without permission from Corrupt999wrld.
+
+The game is provided as it is, with no warranty of any kind.
+
+The LOVE Potion engine and the things it is built on belong to their own
+authors and are not covered by this file. See CREDITS.txt.
