@@ -182,36 +182,19 @@ end
 
 -- SOUND ------------------------------------------------------------
 local snd = {}
+-- only the thunderclaps: the rain and wind loops were playing all the time
 function W.load()
-  for _, k in ipairs({"rain", "roof", "wind", "thunder", "rumble"}) do
+  for _, k in ipairs({"thunder", "rumble"}) do
     local ok, a = pcall(love.audio.newSource, k..".wav", "static")
     if ok then snd[k] = a end
   end
-  for _, k in ipairs({"rain", "roof", "wind"}) do
-    if snd[k] then snd[k]:setLooping(true) end
-  end
 end
-local function bed(s, vol)
-  if not s then return end
-  if vol > 0.02 then
-    s:setVolume(vol)
-    if not s:isPlaying() then s:play() end
-  elseif s:isPlaying() then s:stop() end
-end
-local RAIN = {rain=0.65, thunder=0.6, storm=1}
-local WIND = {storm=0.85, snow=0.4}
 -- near: 1 out of doors, less through a roof, 0 underground
 function W.sound(near)
-  local rain = (RAIN[W.kind] or 0)*W.level
-  local out = near >= 1
-  -- under a roof you hear it drumming overhead instead
-  bed(snd.rain, out and rain or 0)
-  bed(snd.roof, (not out and near > 0) and rain*0.8 or 0)
-  bed(snd.wind, (WIND[W.kind] or 0)*W.level*(out and 1 or near*0.6))
   if W.clap then
     local s = snd[W.clap]
     W.clap = nil
-    if s and near > 0 then s:stop(); s:setVolume(out and 1 or 0.45); s:play() end
+    if s and near > 0 then s:stop(); s:setVolume(near >= 1 and 1 or 0.45); s:play() end
   end
 end
 

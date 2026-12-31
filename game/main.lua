@@ -23,6 +23,7 @@ local Mate = require("buddy")
 local Bard = require("bard")
 local Wares = require("wares")
 local Save = require("savefile")
+local Ask = require("asklines")
 local Weather = require("weather")
 
 local function weapon(id, name, power, sta, r, gr, b, bow)
@@ -79,11 +80,10 @@ local function play(k) if snd[k] then snd[k]:stop(); snd[k]:play() end end
 local function playIn(k, sec) later[#later+1] = {k=k, t=sec} end
 
 local function loadSound()
-  for _, k in ipairs({"step","gulp","heal","stam","dooropen","doorshut","fire","xload","xshot","hurt","alert","spider_hit","spider_die","goblin_hit","goblin_die","vampire_hit","vampire_die","chest","coins","dodge","poof","munch"}) do
+  for _, k in ipairs({"gulp","heal","stam","dooropen","doorshut","xload","xshot","hurt","alert","spider_hit","spider_die","goblin_hit","goblin_die","vampire_hit","vampire_die","chest","coins","dodge","poof","munch"}) do
     local ok, a = pcall(love.audio.newSource, k..".wav", "static")
     if ok then snd[k] = a end
   end
-  if snd.fire then snd.fire:setLooping(true) end
   Voice.load()
   Weather.load()
 end
@@ -126,24 +126,6 @@ local function updateSound(dt)
   for i = #later, 1, -1 do
     later[i].t = later[i].t - dt
     if later[i].t <= 0 then play(later[i].k); table.remove(later, i) end
-  end
-  -- campfire crackle gets louder as you get close
-  local vol = 0
-  if state ~= "title" then
-    local fx, fy
-    if place == "city" then
-      fx, fy = Wd.props[1][2], Wd.props[1][3]
-      for _, q in ipairs(Wd.camps) do
-        if (hx-q[1])^2 + (hy-q[2])^2 < (hx-fx)^2 + (hy-fy)^2 then fx, fy = q[1], q[2] end
-      end
-    elseif place == "tavern" then fx, fy = 9.3*32, 1.6*32 end
-    if fx and state ~= "title" then vol = math.max(0, 1 - math.sqrt((hx-fx)^2 + (hy-fy)^2)/240) end
-  end
-  if snd.fire then
-    if vol > 0.02 then
-      snd.fire:setVolume(vol)
-      if not snd.fire:isPlaying() then snd.fire:play() end
-    elseif snd.fire:isPlaying() then snd.fire:stop() end
   end
   -- rain and thunder: full in the street, muffled indoors, silent underground
   Weather.sound((state == "title" or place == "dungeon") and 0 or place == "city" and 1 or 0.3)
@@ -378,9 +360,22 @@ local function genFloor()
   local chests
   map, chests, hx, hy, ang = Dg.build(floor)
   D.chests, D.lured = chests, false
+  D.floorT, D.skip = 0, nil -- the five minutes start again on every level
 end
 
 local function schedule() foeIn = math.random(25, 55) end -- seconds until a monster finds you
+
+local Deep = {STUCK=300} -- seconds on one level before the way down is offered
+function Deep.down() -- one level deeper, by the stairs or the pause menu
+  floor = floor + 1
+  genFloor(); schedule()
+  msg = Dg.name(floor)..(floor == Dg.MAX and "\nThe deepest level." or "")
+  local need = B.DEEP.need[floor] -- a warning, if your weapon is not up to it
+  if need and (p.weapon and C.items[p.weapon] or FIST).power < need then
+    msg = Dg.name(floor).."\nWeak weapon: bring "..B.DEEP.bring[need].."!"
+  end
+end
+function Deep.can() return D.skip and place == "dungeon" and floor < Dg.MAX end
 
 local function enter(z)
   if z.id == "myhouse" and not p.house then
@@ -722,7 +717,7 @@ local function say(name, face, lines, done, voice)
 end
 
 local function dwarfTalk(dt) -- speaks each new thing once per visit
-  local line = D.sale or (sel == 1 and TOWN.sell) or TOWN.dwarf[1]
+  local line = D.ask or D.sale or (sel == 1 and TOWN.sell) or TOWN.dwarf[1]
   if not D.speech or D.speech.text ~= line then
     D.speech = Voice.new(line, "dwarf")
     if D.heard[line] then Voice.skip(D.speech) end
@@ -882,15 +877,16 @@ local function interact(kind, thing)
   elseif kind == "buddy" then
     say(p.mate.name, p.mate.female and "peasantf" or "peasant", pick(TOWN.need), function() state, sel = "need", 1 end)
   elseif kind == "shop" then
-    state, sel, msg, D.sale = "shop", 2, "", nil -- row 1 sells nuggets
+    state, sel, msg, D.sale, D.ask = "shop", 2, "", nil, nil -- row 1 sells nuggets
     D.speech, D.heard = nil, {}
   elseif kind == "barkeep" then -- his welcome, then what is new
+    D.ask = nil
     local lines = {}
     for i, l in ipairs(TOWN.barkeep) do lines[i] = l end
     lines[#lines+1] = NEW.drinks
     say("Tavern Keeper", "barkeep", lines, function() state, sel = "tavern", 1 end)
   elseif kind == "wizard" then -- a different ware to tell you about each visit
-    state, sel, msg = "wizard", 1, ""
+    state, sel, msg, D.ask = "wizard", 1, "", nil
     D.speech = Voice.new(Wares.greeting(NEW.wizard.greet), "wizard")
   elseif kind == "bard" then
     D.hello = pick(Bard.greet)
@@ -1110,7 +1106,9 @@ end
 local function options()
   local o = {}
   if state == "title" then o = {"New Game", "Continue"}
-  elseif state == "pause" then o = {"Resume", "Leave", "Save", "Quests"}
+  elseif state == "pause" then
+    o = {"Resume", "Leave", "Save", "Quests"}
+    if Deep.can() then o[5] = "Next Dungeon" end
   elseif state == "bard" then o = {"Request a song  1 gold coin", "Hear a story  free", "Leave"}
   elseif state == "songs" or state == "tales" then
     for i, song in ipairs(Bard.songs) do
@@ -1148,7 +1146,10 @@ local HUD = {walk=true, battle=true, encounter=true, caught=true, chest=true}
 
 local function row(i)
   if state == "title" then return 60, 56 + (i-1)*42, 200, 34 end
-  if state == "pause" then return 60, 30 + (i-1)*40, 200, 32 end
+  if state == "pause" then
+    if Deep.can() then return 60, 24 + (i-1)*32, 200, 28 end -- five buttons sit closer
+    return 60, 30 + (i-1)*40, 200, 32
+  end
   if state == "battle" then -- wide rows, the icon sits in front (message box above)
     if p.follow then return 14, 61 + (i-1)*18, 292, 16 end
     return 14, 62 + (i-1)*25, 292, 20
@@ -1224,11 +1225,12 @@ local function choose()
         Bard.now = nil
       else D.leaving, msg = true, "Press Leave again for the title screen.\nUnsaved progress is lost." end
     elseif sel == 3 then msg = saveGame()
+    elseif sel == 5 then state, sel = "walk", 1; Deep.down()
     else state, msg = "journal", "" end
   elseif state == "give" then giverPick()
   elseif state == "shop" and sel == 1 then -- 5 nuggets = 1 gold coin
     local coins = math.floor(p.nuggets/5)
-    D.speech = nil
+    D.speech, D.ask = nil, nil
     if coins < 1 then D.sale, msg = TOWN.nonuggets, "You need 5 nuggets."
     else
       p.nuggets, p.gold = p.nuggets - coins*5, p.gold + coins
@@ -1238,7 +1240,7 @@ local function choose()
     D.heard[D.sale] = nil
   elseif state == "shop" then
     local s = stock[sel-1]
-    D.sale = nil
+    D.sale, D.ask = nil, nil
     if p.gold < s[2] then msg = "Not enough gold."
     elseif s[1] == "arrows" or s[1] == "parrows" then
       p[s[1]], p.gold = p[s[1]] + 1, p.gold - s[2]
@@ -1251,7 +1253,7 @@ local function choose()
     local s = tavern[sel]
     if not s then state, sel, msg = "walk", 1, ""
     elseif p.gold < s[2] then msg = "Not enough gold."
-    elseif give(s[1]) then p.gold = p.gold - s[2] end
+    elseif give(s[1]) then p.gold, D.ask = p.gold - s[2], nil end
   elseif state == "wizard" then
     local s = Wares.stock[sel]
     if not s then state, sel, msg = "walk", 1, ""
@@ -1259,7 +1261,7 @@ local function choose()
     elseif give(s[1]) then
       p.gold = p.gold - s[2]
       play("coins")
-      D.speech = Voice.new(pick(NEW.wizard.thanks)[1], "wizard")
+      D.ask, D.speech = nil, Voice.new(pick(NEW.wizard.thanks)[1], "wizard")
     end
   elseif state == "bard" then
     if sel == 1 then -- sometimes he has a song in mind
@@ -1337,33 +1339,84 @@ end
 
 local function equipped(id) return p.weapon == id or p.armor == id end
 
+-- what you HOLD sits in your three hand slots, not in the bag as well
+-- (kept in tables: Lua only allows so many local names in one file)
+local Bag, Shop = {}, {}
+function Bag.inHand(id) return p.hot[1] == id or p.hot[2] == id or p.hot[3] == id end
+function Bag.count(id) -- how many of one thing you have
+  local n = 0
+  for _, v in ipairs(p.inv) do if v == id then n = n + 1 end end
+  return n
+end
+function Bag.shown() -- the bag places of everything not in a hand slot
+  local out = {}
+  for i, id in ipairs(p.inv) do if not Bag.inHand(id) then out[#out+1] = i end end
+  return out
+end
+-- the bag place under the cursor. 1 to MAX is the grid, above that the hands
+function Bag.picked()
+  if sel > MAX then
+    local id = p.hot[sel-MAX]
+    return id and find(id)
+  end
+  return Bag.shown()[sel]
+end
+
+-- ASKING IN A SHOP ------------------------------------------------
+Shop.keeper = {shop="dwarf", tavern="tavern", wizard="wizard"}
+-- what row i of a shop's list is selling, and its price
+function Shop.ware(i)
+  if state == "tavern" then
+    local s = tavern[i]
+    if s then return s[1], s[2] end
+  elseif state == "wizard" then
+    local s = Wares.stock[i]
+    if s then return s[1], s[2] end
+  elseif state == "shop" then
+    if i == 1 then return "nugget", 1 end
+    local s = stock[i-1]
+    if s then return s[1], s[2] end
+  end
+end
+function Shop.ask() -- Y: the shopkeeper tells you about what you point at
+  local id, price = Shop.ware(sel)
+  local line = id and Ask.line(id, Ask.facts(id, price, stock, QUICK))
+  if not line then return end
+  D.ask, D.sale, msg = line, nil, ""
+  D.speech = Voice.new(line, Shop.keeper[state])
+end
+
 -- option buttons beside the selected bag slot
 local function popup()
-  local id = pop and p.inv[sel]
+  local at = pop and Bag.picked()
+  local id = at and p.inv[at]
   if not id then return end
   local t = C.items[id].type
   local main = t == "weapon" and (equipped(id) and "UNEQUIP" or "EQUIP")
     or t == "armor" and (equipped(id) and "TAKE OFF" or "WEAR") or t == "loot" and "LOOK" or "USE"
+  if sel > MAX then return 50, math.min(22 + (sel-MAX-1)*44, 112), {main, "PUT AWAY", "DROP"} end
   local sx, sy = 50 + (sel-1)%5*44, 8 + math.floor((sel-1)/5)*44
   return sx < 180 and sx + 42 or sx - 76, math.min(sy, 130), {main, "HOLD", "DROP"}
 end
 
 local function bagAct(a)
-  local id = p.inv[sel]
+  local at = Bag.picked()
+  local id = at and p.inv[at]
   if a == "use" and id then
     local b = back
     pop = false
     if b == "battle" then state = "battle" end
     local t = C.items[id].type
-    useItem(sel, b)
+    useItem(at, b)
     if b == "battle" and (t == "weapon" or t == "armor") then state = "bag" end
   elseif a == "hold" and id then
-    local was = p.hot[1] == id
+    local was = Bag.inHand(id)
     for i = #p.hot, 1, -1 do if p.hot[i] == id then table.remove(p.hot, i) end end
     if not was then table.insert(p.hot, 1, id); p.hot[4] = nil end
     pop, msg = false, (was and "Put away: " or "Held: ")..C.items[id].name
+    D.note = msg
   elseif a == "drop" and id then
-    table.remove(p.inv, sel)
+    table.remove(p.inv, at)
     prune()
     if not find(id) then
       if p.weapon == id then p.weapon = nil end
@@ -1442,21 +1495,10 @@ local function walk(dt)
   if wl > 0.01 then shove(mx/wl, my/wl) end
   if math.abs(hx-ox) + math.abs(hy-oy) <= 0.3 then return end
   X.step(dt*math.min(2, quick))
-  stepT = stepT - dt
-  if stepT <= 0 then stepT = math.max(0.22, ((p.drunk or 0) > 0 and 0.7 or 0.42)/quick); play("step") end
   if place ~= "dungeon" then return end
   Dg.reveal(map, hx, hy)
   local cx, cy = math.floor(hx/T)+1, math.floor(hy/T)+1
-  if map[cy] and map[cy][cx] == ">" then
-    floor = floor + 1
-    genFloor(); schedule()
-    msg = Dg.name(floor)..(floor == Dg.MAX and "\nThe deepest level." or "")
-    local need = B.DEEP.need[floor] -- a warning, if your weapon is not up to it
-    if need and (p.weapon and C.items[p.weapon] or FIST).power < need then
-      msg = Dg.name(floor).."\nWeak weapon: bring "..B.DEEP.bring[need].."!"
-    end
-    return
-  end
+  if map[cy] and map[cy][cx] == ">" then Deep.down() return end
   local lured = Chest.lure(D.chests, hx, hy) >= 2
   if lured and not D.lured then msg = "Monsters smell the treasure!" end
   D.lured = lured
@@ -1473,7 +1515,16 @@ function love.update(dt)
   clock = clock + dt
   if state == "title" then A.update(dt) end
   X.update(dt)
-  local resting = state == "title" or state == "pause" or state == "journal"
+  local resting = state == "title" or state == "pause" or state == "journal" or state == "alert"
+  if state == "alert" then D.alertT = D.alertT + real end
+  if p and place == "dungeon" and not resting and not D.skip and floor < Dg.MAX then
+    D.floorT = (D.floorT or 0) + real
+    if D.floorT >= Deep.STUCK and state == "walk" then
+      D.skip, D.alertT = true, 0
+      state, msg = "alert", ""
+      play("alert")
+    end
+  end
   if not resting then
     Weather.update(real)
     local exposed = place == "city" and Weather.harsh()
@@ -1514,7 +1565,7 @@ function love.update(dt)
   if p and not resting then
     p.drunk, p.quick = math.max(0, (p.drunk or 0) - real), math.max(0, (p.quick or 0) - real)
   end
-  if (state == "songs" or state == "wizard") and D.speech then Voice.update(D.speech, real) end
+  if (state == "songs" or state == "wizard" or state == "tavern") and D.speech then Voice.update(D.speech, real) end
   -- the vampires' 45 second thirst runs while you fight them or walk their levels
   local fighting = state == "battle" or (state == "bag" and back == "battle")
   if (fighting and B.vampire(foe)) or (state == "walk" and place == "dungeon" and floor >= 3) then
@@ -1555,7 +1606,9 @@ function love.gamepadpressed(_, b)
   quitArmed = false
   if b ~= "a" then D.leaving = nil end
   if b == "x" and state == "walk" then strikeButton() return end
-  if state == "chest" then
+  if state == "alert" then -- read it first, then A
+    if (b == "a" or b == "b") and D.alertT > 0.6 then state = "walk" end
+  elseif state == "chest" then
     if b == "a" or b == "b" then
       if D.t < 1.3 then D.t = 1.3 else state = "walk" end -- first press skips the animation
     end
@@ -1582,7 +1635,15 @@ function love.gamepadpressed(_, b)
     end
   elseif state == "bag" then
     local d = ({dpleft=-1, dpright=1, dpup=-5, dpdown=5})[b]
-    if d then sel, pop, D.note = (sel - 1 + d) % MAX + 1, true, nil
+    if d then
+      if sel > MAX then -- in the hand slots, down the left side
+        local n = sel - MAX
+        if b == "dpup" then sel = MAX + (n - 2) % 3 + 1
+        elseif b == "dpdown" then sel = MAX + n % 3 + 1
+        else sel = (n-1)*5 + (b == "dpright" and 1 or 5) end
+      elseif b == "dpleft" and (sel-1) % 5 == 0 then sel = MAX + math.min(3, math.floor((sel-1)/5) + 1)
+      else sel = (sel - 1 + d) % MAX + 1 end
+      pop, D.note = true, nil
     elseif b == "a" then bagAct("use")
     elseif b == "y" then bagAct("hold")
     elseif b == "x" then bagAct("drop")
@@ -1595,6 +1656,7 @@ function love.gamepadpressed(_, b)
     elseif b == "dpup" then sel = (sel - 2) % n + 1
     elseif b == "dpdown" then sel = sel % n + 1
     elseif b == "a" then choose()
+    elseif b == "y" and Shop.keeper[state] then Shop.ask()
     elseif b == "b" and state == "arm" then state, sel, msg = "need", 2, ""
     elseif b == "b" and state == "songs" then state, sel, msg = "bard", 1, ""
     elseif b == "b" and state == "tales" then state, sel, msg = "bard", 2, ""
@@ -1606,6 +1668,10 @@ end
 local function hit(x, y, rx, ry, w, h) return rx and x >= rx and x < rx+w and y >= ry and y < ry+h end
 
 function love.touchpressed(_, x, y)
+  if state == "alert" then
+    if D.alertT > 0.6 and hit(x, y, 110, 150, 100, 30) then state = "walk" end
+    return
+  end
   if state == "encounter" or state == "chest" or state == "caught" or state == "journal" then return end
   if state == "bag" then
     local px, py = popup()
@@ -1617,6 +1683,9 @@ function love.touchpressed(_, x, y)
     pop = false
     for i = 1, MAX do
       if hit(x, y, 50 + (i-1)%5*44, 8 + math.floor((i-1)/5)*44, 42, 42) then sel, pop, D.note = i, true, nil end
+    end
+    for i = 1, 3 do
+      if hit(x, y, 4, 22 + (i-1)*44, 42, 42) then sel, pop, D.note = MAX + i, true, nil end
     end
     if hit(x, y, 127, 206, 66, 26) then bagAct("close") end
     return
@@ -1631,6 +1700,7 @@ function love.touchpressed(_, x, y)
       end
     end
   end
+  if Shop.keeper[state] and Shop.ware(sel) and hit(x, y, 4, 58, 64, 34) then Shop.ask() return end
   for i = 1, #options() do
     local rx, ry, w, h = row(i)
     if hit(x, y, rx, ry, w, h) then sel = i; choose() return end
@@ -1642,20 +1712,30 @@ local function text(s, x, y, w, align) g.printf(s, x, y, w, align or "left") end
 local function white() g.setColor(0.93, 0.9, 0.82) end
 
 -- scene and sprites for the current place
+-- the list and its small tables are kept and refilled: making hundreds of new
+-- ones every frame gave the 3DS a lot of tidying up to do
+local things = {list={}, slot=setmetatable({}, {__mode="k"})}
+local function put(of, x, y, kind, name, hurt)
+  local e = things.slot[of]
+  if not e then e = {}; things.slot[of] = e end
+  e[1], e[2], e[3], e[4], e[5] = x, y, kind, name, hurt
+  things.list[#things.list+1] = e
+end
 local function scene()
-  local list, sc = {}, nil
+  local list, sc = things.list, nil
+  for i = #list, 1, -1 do list[i] = nil end
   if place == "city" then
-    for _, o in ipairs(Wd.props) do list[#list+1] = {o[2], o[3], o[1], o[5]} end
-    for _, o in ipairs(Wd.people) do list[#list+1] = {o[2], o[3], o[1], o.name, o.hurt} end
-    for _, o in ipairs(beggars) do list[#list+1] = {o[2], o[3], o[1], o.name, o.hurt} end
+    for _, o in ipairs(Wd.props) do put(o, o[2], o[3], o[1], o[5]) end
+    for _, o in ipairs(Wd.people) do put(o, o[2], o[3], o[1], o.name, o.hurt) end
+    for _, o in ipairs(beggars) do put(o, o[2], o[3], o[1], o.name, o.hurt) end
   elseif place == "dungeon" then
     sc = {map=map, height=32, cave=true, web=floor == 1, goblin=floor >= 2}
     for y, r in ipairs(map) do
       for x, cell in ipairs(r) do
-        if cell == ">" then list[#list+1] = {(x-0.5)*T, (y-0.5)*T, "stairsdown"} end
+        if cell == ">" then put(r, (x-0.5)*T, (y-0.5)*T, "stairsdown") end
       end
     end
-    for _, o in ipairs(D.chests) do list[#list+1] = {o[2], o[3], o[1]} end
+    for _, o in ipairs(D.chests) do put(o, o[2], o[3], o[1]) end
   else
     local r = room()
     sc = {map=r.map, floor=r.floor, wall=r.wall, rects=r.rects,
@@ -1663,7 +1743,7 @@ local function scene()
     for _, o in ipairs(r.props) do
       local kind = o[1]
       if o.loot and p.stolen[o.key] then kind = "stand" end -- taken
-      list[#list+1] = {o[2], o[3], kind, o.name, o.hurt}
+      put(o, o[2], o[3], kind, o.name, o.hurt)
     end
     if place == "palace" then Jail.posts(list, jail and jail.open) end
   end
@@ -1682,7 +1762,8 @@ local function drawWorld()
   -- a portrait is heavy to draw too, so people behind it get a smaller share
   local busy = state ~= "walk" and state ~= "caught" -- talk box, bag or menu open
   -- (drunk AND talking is the heaviest moment there is, so trim more then)
-  local budget = not busy and 4400 or drunk > 0 and 2000 or 3000
+  -- (the drunk cap is set here, so the weather's share comes off it too)
+  local budget = not busy and (drunk > 0 and 3000 or 4400) or drunk > 0 and 2000 or 3000
   local out = place == "city"
   Weather.busy(busy)
   if out then budget = budget - Weather.cost() end -- the rain has to be paid for
@@ -1735,7 +1816,7 @@ end
 
 local KEYS = {{"Circle Pad or D-Pad", "move"}, {"Hold D-Pad Up", "run"}, {"L / R", "turn"},
   {"A", "talk, enter, open, attack"}, {"X", "strike, or load and shoot"}, {"B", "leave, or go back"},
-  {"Y", "open your bag"}, {"SELECT", "this menu"}, {"START twice", "quit the game"}}
+  {"Y", "your bag; in a shop, ask"}, {"SELECT", "this menu"}, {"START twice", "quit the game"}}
 local function drawControls()
   g.setColor(0.08, 0.06, 0.08); g.rectangle("fill", 0, 0, 400, 240)
   A.frame(22, 8, 356, 224)
@@ -1747,7 +1828,7 @@ local function drawControls()
   end
   g.setColor(0.72, 0.68, 0.6)
   text("In a fight: D-Pad picks, Left and Right aim, X loads.", 30, 193, 340, "center")
-  text("In your bag: A use, Y hold, X drop, B close.", 30, 209, 340, "center")
+  text("In your bag: A use, Y hold or put away, X drop.", 30, 209, 340, "center")
 end
 
 local function drawTop()
@@ -1798,15 +1879,6 @@ local function drawTop()
   if place == "city" and state ~= "caught" then Weather.warn() end
 end
 
--- what row i of a shop's list is selling, for its picture
-local function wareOn(i)
-  if state == "tavern" then return tavern[i] and tavern[i][1] end
-  if state == "wizard" then return Wares.stock[i] and Wares.stock[i][1] end
-  if state == "shop" then
-    if i == 1 then return "nugget" end
-    return stock[i-1] and stock[i-1][1]
-  end
-end
 local function shopIcon(id, x, y, on)
   if on then g.setColor(1, 0.85, 0.3) else g.setColor(0.55, 0.43, 0.14) end
   g.rectangle("fill", x - 1, y - 1, 22, 22)
@@ -1833,7 +1905,8 @@ local function talkBox()
     local s = D.speech
     X.talk("Dwarf Smith", s and Voice.shown(s) or "", "dwarf", s and Voice.beat(s), 148, 84)
   elseif state == "tavern" then
-    X.talk("Tavern Keeper", NEW.drinks, "barkeep", nil, 148, 84)
+    local s = D.ask and D.speech
+    X.talk("Tavern Keeper", s and Voice.shown(s) or NEW.drinks, "barkeep", s and Voice.beat(s), 148, 84)
   elseif state == "wizard" then
     local s = D.speech
     X.talk("Morvane", s and Voice.shown(s) or "", "wizard", s and Voice.beat(s), 148, 84)
@@ -1923,10 +1996,30 @@ local function drawBottom()
   if state == "bag" then
     A.leather()
     local marked = {}
+    -- what you hold, down the left side
+    g.setColor(1, 0.85, 0.3); text("HELD", 4, 6, 42, "center")
+    for i = 1, 3 do
+      local y = 22 + (i-1)*44
+      A.frame(5, y+1, 40, 40)
+      local id = p.hot[i]
+      if id then
+        X.icon(C.items[id], 25, y+21)
+        if equipped(id) then
+          marked[id] = true
+          g.setColor(0.35, 0.23, 0.13, 0.6); g.rectangle("fill", 6, y+2, 38, 38)
+          white(); g.print("E", 8, y+2)
+        end
+        local n = Bag.count(id)
+        if n > 1 then white(); g.print("x"..n, 27, y+26) end
+      end
+      if sel == MAX + i then g.setColor(1, 0.85, 0.3); g.rectangle("line", 6, y+2, 38, 38) end
+    end
+    g.setColor(0.72, 0.68, 0.6); text(#p.inv.."/"..MAX, 4, 158, 42, "center")
+    local places = Bag.shown()
     for i = 1, MAX do
       local x, y = 50 + (i-1)%5*44, 8 + math.floor((i-1)/5)*44
       A.frame(x+1, y+1, 40, 40)
-      local id = p.inv[i]
+      local id = places[i] and p.inv[places[i]]
       if id then
         X.icon(C.items[id], x+21, y+21)
         if equipped(id) and not marked[id] then
@@ -1938,7 +2031,8 @@ local function drawBottom()
       if i == sel then g.setColor(1, 0.85, 0.3); g.rectangle("line", x+2, y+2, 38, 38) end
     end
     A.frame(127, 209, 66, 21); white(); text("CLOSE (B)", 127, 213, 66, "center")
-    textBox(D.note or p.inv[sel] and C.items[p.inv[sel]].name or msg, 30, 186, 260, 17)
+    local at = Bag.picked()
+    textBox(D.note or at and C.items[p.inv[at]].name or msg, 30, 186, 260, 17)
     local px, py, btn = popup()
     if px then
       for i, label in ipairs(btn) do
@@ -1952,12 +2046,24 @@ local function drawBottom()
     textBox("Your notebook is on the top screen.\n\nB: back", 20, 86, 280, 52)
     return
   end
+  if state == "alert" then
+    A.wood()
+    A.frame(22, 34, 276, 154)
+    g.setColor(1, 0.85, 0.3); text("ALERT!", 22, 46, 276, "center")
+    white()
+    text("You have been down here for five minutes.\nThe NEXT DUNGEON button is now in the pause menu (SELECT).", 36, 72, 248, "center")
+    A.frame(110, 150, 100, 30); g.setColor(1, 0.85, 0.3); text("OK (A)", 110, 158, 100, "center")
+    return
+  end
   local menu = state == "title" or state == "pause"
   if menu then A.wood()
   else g.setColor(0.1, 0.08, 0.1); g.rectangle("fill", 0, 0, 320, 240) end
   if CHOICE[state] then -- choice box
     A.frame(72, 36, 240, 106); g.setColor(1, 0.85, 0.3)
     text(heading(), 72, 40, 240, "center")
+  end
+  if Shop.keeper[state] and Shop.ware(sel) then
+    A.frame(4, 58, 64, 34); g.setColor(1, 0.85, 0.3); text("ASK (Y)", 4, 68, 64, "center")
   end
   for i, o in ipairs(options()) do
     local x, y, w, h = row(i)
@@ -1969,7 +2075,7 @@ local function drawBottom()
         Icons.draw(o, x + h/2, y + h/2)
         x, w = x + h + 5, w - h - 5
       else
-        local id = wareOn(i)
+        local id = Shop.ware(i)
         if id then
           shopIcon(id, x, y, i == sel)
           x, w = x + 25, w - 25
@@ -1989,7 +2095,11 @@ local function drawBottom()
     for i = 1, 3 do
       local x = 6 + (i-1)*44
       A.frame(x+1, 137, 40, 40)
-      if p.hot[i] then X.icon(C.items[p.hot[i]], x+21, 157) end
+      if p.hot[i] then
+        X.icon(C.items[p.hot[i]], x+21, 157)
+        local n = Bag.count(p.hot[i])
+        if n > 1 then white(); g.print("x"..n, x+23, 163) end
+      end
     end
     A.bars(p.hp, p.max, p.sta, maxSta())
     A.frame(208, 150, 106, 87)

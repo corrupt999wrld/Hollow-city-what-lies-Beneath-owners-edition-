@@ -501,7 +501,8 @@ function X.icon(it, x, y)
     c(28,12,6); g.rectangle("fill", x-6, y-6, 13, 3)
     c(235,228,215); g.line(x-3,y-9, x-1,y-12, x-3,y-15); g.line(x+4,y-9, x+6,y-12, x+4,y-15)
   elseif it.cup == "ale" then -- a drinking horn
-    c(216,196,154); g.polygon("fill", x-8,y-12, x+10,y-12, x+6,y, x-2,y+8, x-12,y+13, x-4,y+2)
+    c(216,196,154); g.polygon("fill", x-8,y-12, x+10,y-12, x+6,y, x-4,y+2)
+    g.polygon("fill", x-4,y+2, x+6,y, x-2,y+8, x-12,y+13)
     c(160,124,48); g.rectangle("fill", x-9, y-14, 20, 4)
     c(240,232,206); g.circle("fill", x-3, y-14, 3); g.circle("fill", x+3, y-15, 3)
   elseif it.cup == "wine" then -- a silver goblet
