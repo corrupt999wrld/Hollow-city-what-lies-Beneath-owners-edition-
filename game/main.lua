@@ -1377,6 +1377,8 @@ end
 -- LOOP ------------------------------------------------------------
 function love.load()
   math.randomseed(os.time())
+  -- soft-edged lines cost four times the corners of plain ones on the 3DS
+  pcall(love.graphics.setLineStyle, "rough")
   Weather.start()
   newPlayer()
   spawnBeggars()

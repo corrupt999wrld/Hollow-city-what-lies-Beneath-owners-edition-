@@ -44,7 +44,7 @@ local thin = rawget(_G, "PORT_WEATHER_LINE")
 local dense = rawget(_G, "PORT_WEATHER_DENSITY") or 1
 
 -- three depths of rain and snow: far, middle and near
-local COUNT = {rain=56, thunder=46, storm=70, snow=62}
+local COUNT = {rain=56, thunder=46, storm=70, snow=52}
 local SHARE = {0.45, 0.35, 0.2}
 local FALL = {rain=330, thunder=330, storm=430, snow=34}
 local SLIDE = {rain=-80, thunder=-80, storm=-240, snow=-12}
@@ -236,7 +236,7 @@ end
 -- roughly what the weather takes out of the drawing allowance, per eye
 function W.cost()
   local n = amount(1) + amount(2) + amount(3)
-  local c = W.kind == "snow" and (4*n + 20*amount(3)) or 8*n
+  local c = W.kind == "snow" and (4*n + 10*amount(3)) or 8*n
   c = c + 36*splashCount() + (W.wet > 0.05 and 180 or 0) + (W.level > 0 and 140 or 0) + (W.felt() and 200 or 0)
   return math.floor(c*0.6)
 end
@@ -254,12 +254,11 @@ function W.clouds(turn, t)
       local y, w = 8 + (i*31) % 46, 56 + (i*17) % 30
       g.setColor(c[1]*0.7, c[2]*0.7, c[3]*0.75, 0.85*n) -- dark belly
       g.polygon("fill", x-w, y+6, x-w*0.6, y-3, x+w*0.5, y-4, x+w, y+5, x+w*0.55, y+13, x-w*0.5, y+14)
-    end
-    if not W.lite and x > -130 and x < 530 then
-      local y, w = 8 + (i*31) % 46, 56 + (i*17) % 30
-      g.setColor(c[1]*1.35, c[2]*1.35, c[3]*1.35, 0.6*n) -- billows on top
-      g.polygon("fill", x-w*0.6, y-2, x-w*0.35, y-11, x-w*0.02, y-13, x+w*0.2, y-4)
-      g.polygon("fill", x-w*0.05, y-3, x+w*0.2, y-9, x+w*0.45, y-8, x+w*0.6, y-1)
+      if not W.lite then
+        g.setColor(c[1]*1.35, c[2]*1.35, c[3]*1.35, 0.6*n) -- billows on top, one shape
+        g.polygon("fill", x, y-2, x-w*0.6, y-2, x-w*0.35, y-11, x-w*0.02, y-13, x+w*0.1, y-6,
+          x+w*0.2, y-9, x+w*0.45, y-8, x+w*0.6, y-1, x-w*0.6, y-2)
+      end
     end
   end
 end
@@ -335,10 +334,26 @@ function W.ground(eye)
   fine()
 end
 
+-- a near flake is one six-pointed star: its middle, then round the edge
+local CORNER, star = {}, {}
+for j = 0, 11 do
+  local r = j % 2 == 0 and 1.15 or 0.36
+  CORNER[j*2+1], CORNER[j*2+2] = math.cos(j*math.pi/6)*r, math.sin(j*math.pi/6)*r
+end
+local function flake(x, y, r, a)
+  local ca, sa = math.cos(a)*r, math.sin(a)*r
+  star[1], star[2] = x, y
+  for j = 1, 23, 2 do
+    local u, v = CORNER[j], CORNER[j+1]
+    star[j+2], star[j+3] = x + u*ca - v*sa, y + u*sa + v*ca
+  end
+  star[27], star[28] = star[3], star[4]
+  g.polygon("fill", unpack(star))
+end
+
 local function snowfall(eye)
   local clock = W.clock
   local small = thin and 0.65 or 1
-  fine(1.4)
   for k = 1, 3 do
     local list, n = layers[k], amount(k)
     g.setColor(0.93, 0.95, 1, k == 1 and 0.6 or k == 2 and 0.85 or 0.97)
@@ -348,18 +363,13 @@ local function snowfall(eye)
       local x = p[1] - 20 + math.sin(clock*(0.9 + p[3]) + i)*(2 + k*2) + depth
       local y = p[2]
       if k == 3 and not W.lite then -- near flakes show their six arms, turning as they fall
-        local a, r = clock*(p[3] - 0.5)*2 + i, (2 + p[3]*1.8)*(thin and 0.8 or 1)
-        for arm = 0, 2 do
-          local dx, dy = math.cos(a + arm*1.047)*r, math.sin(a + arm*1.047)*r
-          g.line(x - dx, y - dy, x + dx, y + dy)
-        end
+        flake(x, y, (2 + p[3]*1.8)*(thin and 0.8 or 1), clock*(p[3] - 0.5)*2 + i)
       else
         local s = (k == 1 and 1 or 1.6 + p[3])*small
         g.rectangle("fill", x, y, s, s)
       end
     end
   end
-  fine()
 end
 
 local function rainfall(eye)
@@ -402,8 +412,8 @@ function W.draw(eye)
     local mist = MIST[k]
     if mist then -- haze lying along the far end of the street, thickest at eye level
       local m = mist*W.level*0.3
-      if k == "snow" then g.setColor(0.8, 0.84, 0.95, m) else g.setColor(0.45, 0.52, 0.72, m) end
-      for i = 1, 5 do g.rectangle("fill", 0, 121 - i*6, 400, i*10) end
+      g.setColor(k == "snow" and 0.8 or 0.45, k == "snow" and 0.84 or 0.52, k == "snow" and 0.95 or 0.72, m*1.6)
+      for i = 1, 5, 2 do g.rectangle("fill", 0, 121 - i*6, 400, i*10) end
     end
     local d = DARK[k]
     if d then
@@ -424,7 +434,17 @@ function W.draw(eye)
 end
 
 -- the warning on the top screen: an iron plaque with icicles hanging off it
-local ICE = {{9, 7}, {21, 4}, {34, 10}, {49, 5}, {66, 8}, {86, 4}, {104, 9}, {121, 5}, {139, 11}, {154, 4}, {167, 7}}
+local ICE = {{12, 8}, {40, 6}, {70, 10}, {102, 7}, {133, 11}, {165, 6}}
+-- the frost mark at each end of the plaque, one six-pointed star
+local frost = {}
+local function mark(x, y)
+  frost[1], frost[2] = x, y
+  for j = 0, 12 do
+    local r, a = j % 2 == 0 and 7.5 or 1.8, j*math.pi/6 - math.pi/2
+    frost[j*2+3], frost[j*2+4] = x + math.cos(a)*r, y + math.sin(a)*r
+  end
+  g.polygon("fill", unpack(frost))
+end
 function W.warn()
   if not W.felt() then return end
   local x, y, w, h = 112, 5, 176, 34
@@ -437,24 +457,14 @@ function W.warn()
   g.setColor(0.71, 0.58, 0.23) -- studs
   g.rectangle("fill", x - 2, y - 2, 4, 4); g.rectangle("fill", x + w - 2, y - 2, 4, 4)
   g.rectangle("fill", x - 2, y + h - 2, 4, 4); g.rectangle("fill", x + w - 2, y + h - 2, 4, 4)
-  for _, i in ipairs(W.lite and {} or ICE) do
-    local ix = x + i[1]
-    g.setColor(0.6, 0.76, 0.93, 0.95)
-    g.polygon("fill", ix - 3, y + h + 1, ix + 3, y + h + 1, ix, y + h + 1 + i[2])
-    g.setColor(0.92, 0.97, 1)
-    g.rectangle("fill", ix - 1, y + h + 1, 1, i[2]*0.45)
-  end
-  g.setColor(0.66, 0.82, 0.98, 0.7 + 0.3*glow) -- a frost mark at each end
-  for _, sx in ipairs(W.lite and {} or {x + 16, x + w - 16}) do
-    local sy = y + h/2
-    g.line(sx, sy - 7, sx, sy + 7)
-    g.line(sx - 6, sy - 3.5, sx + 6, sy + 3.5)
-    g.line(sx - 6, sy + 3.5, sx + 6, sy - 3.5)
-  end
   if not W.lite then
-    g.setColor(0, 0, 0)
-    g.printf("YOU ARE COLD!", x + 1, y + 5, w, "center")
-    g.printf("Seek shelter.", x + 1, y + 19, w, "center")
+    g.setColor(0.6, 0.76, 0.93, 0.95)
+    for i = 1, #ICE do
+      local ix, d = x + ICE[i][1], ICE[i][2]
+      g.polygon("fill", ix - 3, y + h + 1, ix + 3, y + h + 1, ix, y + h + 1 + d)
+    end
+    g.setColor(0.66, 0.82, 0.98, 0.7 + 0.3*glow)
+    mark(x + 16, y + h/2); mark(x + w - 16, y + h/2)
   end
   g.setColor(0.9, 0.75, 0.29); g.printf("YOU ARE COLD!", x, y + 4, w, "center")
   g.setColor(0.86, 0.34, 0.3); g.printf("Seek shelter.", x, y + 18, w, "center")

@@ -390,8 +390,8 @@ local function weigh(extra, ...)
   local full, far = extra, extra
   for i = 1, select("#", ...) do
     local n = select(i, ...)
-    full = full + #data[n].blocks/5*4
-    far = far + #data[n.."_far"].blocks/5*4
+    full = full + data[n].weigh
+    far = far + data[n.."_far"].weigh
   end
   return {full, far}
 end
