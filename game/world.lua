@@ -118,7 +118,7 @@ for i, q in ipairs(W.camps) do
   put("campfire", 0, 0, 9)
   put("thatchbed", -36, -12, 11)
   put(i % 2 == 0 and "thatchbed" or "thatchbed_sleeper", 34, -18, 11)
-  put(i % 2 == 0 and "thatchbed_sleeper" or "thatchbed", 4, 38, 11)
+  put(i % 2 == 0 and "thatchbed_sleeper_f" or "thatchbed", 4, 38, 11)
   W.campfolk[#W.campfolk+1] = {x - 24, y + 17}
   W.campfolk[#W.campfolk+1] = {x + 27, y + 13}
 end

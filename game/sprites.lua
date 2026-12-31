@@ -3,6 +3,7 @@ local g = love.graphics
 local Pix = require("pix")
 local Loot = require("loot")
 local Fire = require("fire")
+local Sleeper = require("sleeper")
 local S = {}
 local function c(r, gr, b, a) g.setColor(r/255, gr/255, b/255, a or 1) end
 local function R(x, y, w, h) g.rectangle("fill", x, y, w, h) end
@@ -209,39 +210,30 @@ function S.walllantern(t)
 end
 
 -- a bed of thatch: a lumpy heap of loose straw, a sack for a pillow
-local TUFTS = {{-13,6,2.5}, {-6,8,4}, {1,8.5,4.5}, {8,8,3.5}, {14,6,2.5}}
--- short loose stalks: {root x, root y, tip x, tip y}
-local STRAWS = {{-17,-1,-12,-4}, {-11,-5,-7,-2.5}, {-6,-1,-3,-6}, {-2,-6,3,-4}, {4,-1,7,-5.5},
-  {7,-5,12,-2.5}, {13,-1,17,-4}, {-16,-4,-21,-5.5}, {16,-3,21,-4}, {-9,-7,-11,-10}, {4,-7.5,6.5,-10.5}}
 local function straw(far)
   c(0,0,0,0.3); R(-19,-1,38,2)
-  c(122,94,40); P(-19,0, -17,-5, 17,-5, 19,0)
-  c(160,128,56); for i = 1, #TUFTS do local q = TUFTS[i]; P(q[1]-5,-4.5, q[1],-q[2], q[1]+5,-4.5) end
+  c(150,119,50) -- the heap, its tufts all in one outline
+  P(0,-1, -19,0, -18,-4.8, -13,-6.5, -10,-5.6, -6,-8.4, -2.5,-6, 1,-9, 4.5,-6, 8,-8.4, 11,-5.6, 14,-6.5, 17.5,-4.8, 19,0, -19,0)
   if far then return end
-  for i = 1, #STRAWS do
-    local q = STRAWS[i]
-    if i % 2 == 0 then c(216,186,104) else c(188,154,76) end
-    P(q[1], q[2] - 0.7, q[3], q[4], q[1] + 0.6, q[2] + 0.5)
-  end
+  c(216,186,104)
+  P(-17,-1.7, -12,-4, -16.4,-0.5); P(-6,-1.7, -3,-6, -5.4,-0.5); P(4,-1.7, 7,-5.5, 4.6,-0.5)
+  P(13,-1.7, 17,-4, 13.6,-0.5); P(-16,-4.7, -21,-5.5, -15.4,-3.5); P(16,-3.7, 21,-4, 16.6,-2.5)
   c(96,72,32); P(-15,-2.8, -2,-1.8, -15,-1.6); P(3,-3.2, 16,-1.8, 3,-2)
 end
-local function pillow() c(150,126,96); P(-17,-5, -16,-9.5, -11,-10.5, -6,-9, -5,-5.5) end
+local function pillow()
+  c(14,10,11); P(-17.6,-4.6, -16.6,-10, -11,-11.2, -5.6,-9.5, -4.4,-5)
+  c(150,126,96); P(-17,-5, -16,-9.5, -11,-10.5, -6,-9, -5,-5.5)
+end
 function S.thatchbed()
   straw(S.far); pillow()
   c(104,56,44); P(0,-4, 2,-9, 13,-9.5, 16,-4.5) -- a blanket, thrown back
   if not S.far then c(140,84,62); P(2,-9, 13,-9.5, 12.5,-8, 3,-7.5) end
 end
--- someone asleep on one, the blanket rising and falling
-function S.thatchbed_sleeper(t)
-  t = t or 0
+-- someone asleep on one (sleeper.lua)
+local function asleep(female, t)
   straw(S.far); pillow()
-  local up = math.sin(t*1.6)*0.8
-  c(216,166,128); P(-15,-12, -13,-16, -9,-17, -6,-14.5, -6,-10.5, -10,-9, -14,-10) -- face
-  c(84,52,30); P(-13,-17.5, -8,-18.5, -5,-15.5, -9.5,-16); P(-15.5,-13, -13,-17.5, -9.5,-16, -13,-13.5) -- hair
-  c(104,56,44); P(-7,-5, -6,-12, -1,-15.5-up, 7,-14-up, 15,-9, 18,-4) -- under the blanket
-  if S.far then return end
-  c(140,84,62); P(-7,-9, -6,-12.5, -3.5,-13.5-up*0.5, -2,-5, -5,-5)        -- its turned edge
-  c(60,36,26); R(-11.8,-13.6,2.4,0.8); R(-11,-10.8,1.6,0.7)                 -- shut eye, mouth
+  if S.far then Sleeper.far(female, t) return end
+  Sleeper.draw(female, t)
   for i = 0, 1 do -- z z
     local u = (t*0.35 + i*0.5) % 1
     c(230,230,240, 1 - u)
@@ -249,6 +241,8 @@ function S.thatchbed_sleeper(t)
     g.line(x, y, x+z, y, x, y+z, x+z, y+z)
   end
 end
+function S.thatchbed_sleeper(t) asleep(false, t or 0) end
+function S.thatchbed_sleeper_f(t) asleep(true, t or 0) end
 
 -- dungeon chests: dark wood with rusty iron bands
 local function chestBox()
@@ -410,15 +404,15 @@ W.knight = weigh(4, "knight")
 W.ork = weigh(4, "ork")
 W.bard = weigh(20, "bard", "bard_arm1")
 W.wizard = weigh(40, "wizard", "wizard_arm1")
-for k, n in pairs({anvil=20, bed=28, campfire=200, walllantern=100, thatchbed=56, thatchbed_sleeper=90, candles=56, chest=76, chest_dungeon=72, chest_open=92,
+for k, n in pairs({anvil=20, bed=28, campfire=200, walllantern=100, thatchbed=62, thatchbed_sleeper=330, thatchbed_sleeper_f=334, candles=56, chest=76, chest_dungeon=72, chest_open=92,
   counter=36, crate=28, elixirs=104, fireplace=40, forge=36, lantern=112, smithsign=40, tavernsign=40, curiosign=40, stairsdown=112, stool=12,
   table=36, wardrobe=52, barrel=24, straw=32, bucket=16, tree=32, pine=28, rock=24, kingbed=132,
   grandwardrobe=116, stand=16, cauldron=96}) do W[k] = {n, n} end
 for id in pairs(Loot.items) do W["v_"..id] = {96, 96} end
 W.campfire[2], W.lantern[2], W.walllantern[2] = 48, 40, 32
-W.thatchbed[2], W.thatchbed_sleeper[2] = 24, 36
+W.thatchbed[2], W.thatchbed_sleeper[2], W.thatchbed_sleeper_f[2] = 34, 46, 48
 -- these flicker or breathe, each in its own time (view.lua)
-S.phased = {campfire=true, lantern=true, walllantern=true, fireplace=true, forge=true, thatchbed_sleeper=true}
+S.phased = {campfire=true, lantern=true, walllantern=true, fireplace=true, forge=true, thatchbed_sleeper=true, thatchbed_sleeper_f=true}
 function S.weight(kind)
   local w = W[kind]
   if w then return w[1], w[2] end

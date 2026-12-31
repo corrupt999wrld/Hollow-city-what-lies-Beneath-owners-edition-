@@ -7,6 +7,8 @@ A first-person dark fantasy RPG for the original Nintendo 3DS. Walk the city, ta
 
 Owner's Edition extras: new ATK and stamina elixirs, a new drinking animation, lamps on buildings and indoors, and peasant camps with campfires and thatch beds.
 
+What changed in each update is listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Weather
 Clear nights, rain, thunder, storms and snow come and go at random, each for a random time. Storms never last more than five minutes.
 
