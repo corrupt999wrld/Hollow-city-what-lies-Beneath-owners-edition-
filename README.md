@@ -1,6 +1,6 @@
 # The Hollow City: What Lies Beneath (Owner's Edition)
 
-**Private copy. Keep this repository private.** © Corrupt999wrld, all rights reserved.
+**.** © Corrupt999wrld, all rights reserved.
 
 ## Game overview
 A first-person dark fantasy RPG for the original Nintendo 3DS. Walk the city, take quests from the King and the Ork, drink and hear songs at the tavern, gear up at the shops, and go down into mazes full of monsters. Break the law and you go to jail.
