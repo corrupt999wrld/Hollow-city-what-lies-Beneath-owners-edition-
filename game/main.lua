@@ -58,7 +58,7 @@ local stock = {{"sword1",10},{"sword2",40},{"goldsword",150},{"crossbow",60},{"a
   {"sta1",6},{"sta3",18},{"sta5",30},{"sta10",60}}
 
 local T, COLS, ROWS, MAX = 32, 23, 15, 20
-local FRAME = 0.05                  -- seconds per frame
+local Pace = require("pace")       -- frame timing
 local START = {400, 852, -math.pi/2}
 local state, sel, msg, pop = "title", 1, "", false
 local p, map, floor, foe, talk, quitArmed
@@ -80,10 +80,11 @@ local function play(k) if snd[k] then snd[k]:stop(); snd[k]:play() end end
 local function playIn(k, sec) later[#later+1] = {k=k, t=sec} end
 
 local function loadSound()
-  for _, k in ipairs({"gulp","heal","stam","dooropen","doorshut","xload","xshot","hurt","alert","spider_hit","spider_die","goblin_hit","goblin_die","vampire_hit","vampire_die","chest","coins","dodge","poof","munch"}) do
+  for _, k in ipairs({"step","gulp","heal","stam","dooropen","doorshut","fire","xload","xshot","hurt","alert","spider_hit","spider_die","goblin_hit","goblin_die","vampire_hit","vampire_die","chest","coins","dodge","poof","munch"}) do
     local ok, a = pcall(love.audio.newSource, k..".wav", "static")
     if ok then snd[k] = a end
   end
+  if snd.fire then snd.fire:setLooping(true) end
   Voice.load()
   Weather.load()
 end
@@ -126,6 +127,28 @@ local function updateSound(dt)
   for i = #later, 1, -1 do
     later[i].t = later[i].t - dt
     if later[i].t <= 0 then play(later[i].k); table.remove(later, i) end
+  end
+  -- a campfire is only played from close by: it starts within three tiles and
+  -- stops past four, so the rest of the time it is switched off altogether
+  if snd.fire then
+    local far -- distance to the nearest fire, squared
+    if state ~= "title" then
+      if place == "city" then
+        local q = Wd.props[1]
+        far = (hx-q[2])^2 + (hy-q[3])^2
+        for i = 1, #Wd.camps do
+          local c = Wd.camps[i]
+          far = math.min(far, (hx-c[1])^2 + (hy-c[2])^2)
+        end
+      elseif place == "tavern" then far = (hx-9.3*32)^2 + (hy-1.6*32)^2 end
+    end
+    local on = snd.fire:isPlaying()
+    local reach = on and 128 or 96
+    if far and far < reach*reach then
+      if not on then snd.fire:play() end
+      -- after play(): the 3DS starts every sound at full volume
+      snd.fire:setVolume(math.max(0.12, 1 - math.sqrt(far)/128))
+    elseif on then snd.fire:stop() end
   end
   -- rain and thunder: full in the street, muffled indoors, silent underground
   Weather.sound((state == "title" or place == "dungeon") and 0 or place == "city" and 1 or 0.3)
@@ -1480,7 +1503,10 @@ local function walk(dt)
     x, y = held("dpright") - held("dpleft"), held("dpdown") - held("dpup")
   end
   local len = math.max(1, math.sqrt(x*x + y*y))
-  ang = ang + (held("rightshoulder") - held("leftshoulder"))*((p.drunk or 0) > 0 and 1.5 or 2.2)*dt
+  local turn = held("rightshoulder") - held("leftshoulder")
+  D.turn = turn ~= 0
+  Pace.moving = D.turn
+  ang = ang + turn*((p.drunk or 0) > 0 and 1.5 or 2.2)*dt
   local quick = ((p.quick or 0) > 0 and QUICK or 1)*run
   D.pace = quick -- your follower keeps up
   local c, sn, sp = math.cos(ang), math.sin(ang), ((p.drunk or 0) > 0 and 40 or 80)*quick*dt/len
@@ -1494,7 +1520,10 @@ local function walk(dt)
   local wl = math.sqrt(mx*mx + my*my)
   if wl > 0.01 then shove(mx/wl, my/wl) end
   if math.abs(hx-ox) + math.abs(hy-oy) <= 0.3 then return end
+  Pace.moving = true
   X.step(dt*math.min(2, quick))
+  stepT = stepT - dt
+  if stepT <= 0 then stepT = math.max(0.22, ((p.drunk or 0) > 0 and 0.7 or 0.42)/quick); play("step") end
   if place ~= "dungeon" then return end
   Dg.reveal(map, hx, hy)
   local cx, cy = math.floor(hx/T)+1, math.floor(hy/T)+1
@@ -1504,12 +1533,8 @@ local function walk(dt)
   D.lured = lured
 end
 function love.update(dt)
-  -- 20 fps cap, kept on a steady schedule. the 3DS screen refreshes 60 times a
-  -- second, so every frame is held for exactly 3 refreshes (25 fps juddered)
-  last = last + FRAME
-  local now = love.timer.getTime()
-  if last > now then love.timer.sleep(last - now)
-  elseif now - last > FRAME then last = now end
+  D.turn, Pace.moving = false, false -- walking sets these
+  Pace.wait() -- rest until the next frame is due
   local real = math.min(dt, 0.25) -- true seconds, even if the game is running slow
   dt = math.min(dt, 0.125)        -- so you still walk full speed in a heavy scene
   clock = clock + dt
@@ -1593,6 +1618,7 @@ function love.update(dt)
       schedule(); msg = "A tarantula smells the lavender\nand scuttles away."
     elseif foeIn <= 0 then state, alert, msg = "encounter", 1, ""; play("alert") end
   end
+  Pace.done()
 end
 
 function love.gamepadpressed(_, b)
@@ -1669,7 +1695,7 @@ local function hit(x, y, rx, ry, w, h) return rx and x >= rx and x < rx+w and y 
 
 function love.touchpressed(_, x, y)
   if state == "alert" then
-    if D.alertT > 0.6 and hit(x, y, 110, 150, 100, 30) then state = "walk" end
+    if D.alertT > 0.6 and hit(x, y, 40, 142, 240, 40) then state = "walk" end
     return
   end
   if state == "encounter" or state == "chest" or state == "caught" or state == "journal" then return end
@@ -1770,6 +1796,7 @@ local function drawWorld()
   V.snow = out and Weather.snow or 0
   V.clouds = out and Weather.clouds or nil
   V.ground = out and Weather.ground or nil
+  V.turning = D.turn
   V.draw(sc, hx, hy, ang + drunk*0.06*math.sin(clock*1.4), list, eye, clock, drunk, budget)
 end
 
@@ -1790,6 +1817,7 @@ local function drawTitle()
     for _, o in ipairs(t) do list[#list+1] = {o[2], o[3], o[1]} end
   end
   V.snow, V.clouds, V.ground = 0, nil, nil -- the title screen has a storm of its own
+  V.turning = false
   V.draw(nil, 400, 510 + 170*math.cos(clock*0.08), -math.pi/2 + 0.1*math.sin(clock*0.13), list, eye, clock)
   A.title()
 end
@@ -2052,7 +2080,8 @@ local function drawBottom()
     g.setColor(1, 0.85, 0.3); text("ALERT!", 22, 46, 276, "center")
     white()
     text("You have been down here for five minutes.\nThe NEXT DUNGEON button is now in the pause menu (SELECT).", 36, 72, 248, "center")
-    A.frame(110, 150, 100, 30); g.setColor(1, 0.85, 0.3); text("OK (A)", 110, 158, 100, "center")
+    A.frame(40, 142, 240, 40); g.setColor(1, 0.85, 0.3)
+    text("Press A to continue exploring\n"..Dg.called(floor), 40, 148, 240, "center")
     return
   end
   local menu = state == "title" or state == "pause"

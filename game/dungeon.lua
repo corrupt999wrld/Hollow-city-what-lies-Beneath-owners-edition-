@@ -104,4 +104,11 @@ function Dg.name(n)
   return "Level "..n..": Dungeon"
 end
 
+-- the same place as you would say it in a sentence
+function Dg.called(n)
+  if n == 1 then return "the Spider Caves" end
+  if n == 2 then return "the Cave of Goblins" end
+  return "dungeon level "..n
+end
+
 return Dg

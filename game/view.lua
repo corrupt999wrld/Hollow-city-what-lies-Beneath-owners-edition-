@@ -20,6 +20,11 @@ local function steps(f) return math.floor(f*24 + 0.5)/24 end
 -- neighbouring columns that look the same are joined into one wider
 -- rectangle, which keeps the frame rate up
 local prev, cur, np, nc = {}, {}, 0, 0
+-- while you turn (V.turning) the two sides of the screen are cast in strips
+-- three times as wide and blurred over: less for the 3DS to draw, the middle stays
+-- sharp. EDGE = columns at each side, WIDE = how wide the current strip is,
+-- TOL and SHADE = how alike neighbours must be to be joined
+local EDGE, WIDE, TOL, SHADE = 18, 5, 2.2, 0.045
 local function put(x, y, h, r, gr, b, p)
   if y < 0 then h, y = h + y, 0 end
   if y + h > 240 then h = 240 - y end
@@ -28,8 +33,8 @@ local function put(x, y, h, r, gr, b, p)
     local o = prev[i]
     if o and B[o+1] + B[o+8] == x then
       local dy, dh = B[o+2] - y, B[o+3] - h
-      if dy < 2.2 and dy > -2.2 and dh < 2.2 and dh > -2.2 and B[o+4] == p
-        and math.abs(B[o+5] - r) < 0.045 and math.abs(B[o+6] - gr) < 0.045 and math.abs(B[o+7] - b) < 0.045 then
+      if dy < TOL and dy > -TOL and dh < TOL and dh > -TOL and B[o+4] == p
+        and math.abs(B[o+5] - r) < SHADE and math.abs(B[o+6] - gr) < SHADE and math.abs(B[o+7] - b) < SHADE then
         -- only join if nothing under it in this column would end up on top
         local safe = true
         for j = 1, nc do
@@ -37,7 +42,7 @@ local function put(x, y, h, r, gr, b, p)
           if c > o and B[c+2] < y + h and B[c+2] + B[c+3] > y then safe = false break end
         end
         if safe then
-          B[o+8] = B[o+8] + 5
+          B[o+8] = B[o+8] + WIDE
           nc = nc + 1; cur[nc] = o
           prev[i] = false
           return
@@ -45,7 +50,7 @@ local function put(x, y, h, r, gr, b, p)
       end
     end
   end
-  B[nb+1], B[nb+2], B[nb+3], B[nb+4], B[nb+5], B[nb+6], B[nb+7], B[nb+8] = x, y, h, p, r, gr, b, 5
+  B[nb+1], B[nb+2], B[nb+3], B[nb+4], B[nb+5], B[nb+6], B[nb+7], B[nb+8] = x, y, h, p, r, gr, b, WIDE
   nc = nc + 1; cur[nc] = nb
   nb = nb + 8
 end
@@ -436,9 +441,13 @@ end
 
 local function cast(sc, x, y, c, s)
   nb, np, nc = 0, 0, 0
-  for i = 0, N-1 do
+  local i = 0
+  while i < N do
+    local step = 1
+    WIDE, TOL, SHADE = 5, 2.2, 0.045
+    if V.turning and (i < EDGE or i >= N - EDGE) then step, WIDE, TOL, SHADE = 3, 15, 4, 0.08 end
     nextColumn()
-    local k = ((i + 0.5)/(N/2) - 1) * 0.66
+    local k = ((i + step/2)/(N/2) - 1) * 0.66
     local dx, dy = c - s*k, s + c*k
     X = i*5
     if sc then
@@ -456,6 +465,8 @@ local function cast(sc, x, y, c, s)
         textured(Tex.wall, u, 0, math.floor(u/14) % 2 == 0 and 62 or 54)
       end
     end
+    for j = i+1, i+step-1 do zbuf[j] = zbuf[i] end -- what hides people behind walls
+    i = i + step
   end
   nf = 0
   camX, camY, camC, camS = x, y, c, s
@@ -620,6 +631,20 @@ end
 function V.cam() return camX, camY, camC, camS end
 
 -- budget = how much people and props may cost, per eye
+-- the blur down each side while turning: see-through bands, deepest at the edge
+local BANDS, STREAKS = {80, 62, 42, 20}, {{64, 62}, {76, 164}}
+local function soften()
+  g.setColor(0.07, 0.06, 0.10, 0.085)
+  for i = 1, #BANDS do
+    local w = BANDS[i]
+    g.rectangle("fill", 0, 0, w, 240); g.rectangle("fill", 400 - w, 0, w, 240)
+  end
+  g.setColor(0.70, 0.66, 0.78, 0.13) -- two thin speed streaks down each side
+  for _, s in ipairs(STREAKS) do
+    g.rectangle("fill", 0, s[2], s[1], 2); g.rectangle("fill", 400 - s[1], s[2] + 15, s[1], 2)
+  end
+end
+
 function V.draw(sc, x, y, ang, sprites, eye, t, drunk, budget)
   local c, s = math.cos(ang), math.sin(ang)
   if eye <= 0 then
@@ -665,6 +690,7 @@ function V.draw(sc, x, y, ang, sprites, eye, t, drunk, budget)
   if V.ground and not sc then V.ground(eye) end
   paint(eye, t, true)
   if drunk and drunk > 0 then ghost(eye, t, drunk) end
+  if V.turning then soften() end
 end
 
 function V.minimap(sc, x, y, ang, ox, oy, pal)

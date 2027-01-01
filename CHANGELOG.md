@@ -1,5 +1,20 @@
 # What's new (3DS owner's edition)
 
+## 2026-12-31: Smoother turning, sounds are back
+**Smoother**
+- While you turn, the left and right edges get a light blur with two thin speed streaks, and are drawn in wider strips. The middle and every person look the same.
+- While you walk or turn, the bottom screen is redrawn every third frame. It looks the same; the map on it just updates a little less often.
+- Together: about 18% fewer drawing commands while turning with the 3D slider off, 14% with it on (counted on a computer, not timed on a 3DS).
+- The game now runs at 30 frames a second where your 3DS can keep it up, and 20 where it can't.
+
+**Sounds back**
+- Footsteps, rain, the drumming on the roof and the wind are back.
+- The campfire crackle is back, and only plays from close by: it starts within three steps of a fire and switches off when you walk away.
+- Fixed: on the 3DS every sound started at full volume, so thunder was as loud indoors as out.
+
+**Alert screen**
+- It now ends with "Press A to continue exploring", followed by where you are.
+
 ## 2026-12-31: Ask the shopkeeper, Next Dungeon button, bag fix, less lag
 **New**
 - Ask before you buy: in the smithy, item shop and tavern, highlight something and press Y (or tap ASK). The shopkeeper tells you about it, with its price and numbers. Every ware has two lines.
